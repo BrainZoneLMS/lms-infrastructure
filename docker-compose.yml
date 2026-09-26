@@ -1,0 +1,18 @@
+# ==============================================================================
+# LMS INFRASTRUCTURE DEPLOYMENT (DOCKER COMPOSE 3-TIER)
+# THAM CHIẾU: DES-003 Section 2 & README.md Section 5
+# ==============================================================================
+# (File khung: Cấu hình chi tiết các service sẽ được triển khai ở bước kế tiếp)
+
+services: {}
+
+networks:
+  lms-edge-net:
+    driver: bridge
+  lms-app-net:
+    driver: bridge
+  lms-data-net:
+    driver: bridge
+    internal: true
+
+volumes: {}
