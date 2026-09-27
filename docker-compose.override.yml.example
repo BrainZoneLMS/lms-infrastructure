@@ -1,0 +1,25 @@
+# ==============================================================================
+# DOCKER COMPOSE LOCAL DEV OVERRIDE EXAMPLE
+# DỰ ÁN: BrainZone LMS Infrastructure
+# THAM CHIẾU: README.md §5 & DES-003 §7.1
+# ==============================================================================
+# HƯỚNG DẪN SỬ DỤNG CHO LẬP TRÌNH VIÊN:
+# 1. Tạo bản sao file này thành 'docker-compose.override.yml':
+#    cp docker-compose.override.yml.example docker-compose.override.yml
+# 2. Khởi chạy: docker compose up -d
+# 3. Kết nối DBeaver / DataGrip tới CSDL qua localhost:5432
+#
+# LƯU Ý: File này mở cổng 5432 và 6379 ra máy Host để debug cục bộ.
+# File 'docker-compose.override.yml' đã được chặn trong .gitignore, không bị đẩy lên Git.
+# ==============================================================================
+
+services:
+  # Mở cổng PostgreSQL 16 ra máy Host (Chỉ dùng cho DBeaver / Navicat / pgAdmin)
+  postgres_shared:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  # Mở cổng Redis ra máy Host (Dành cho Redis Insight / Redis Desktop Manager)
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"

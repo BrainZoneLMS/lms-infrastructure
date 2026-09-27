@@ -1,18 +1,213 @@
 # ==============================================================================
-# LMS INFRASTRUCTURE DEPLOYMENT (DOCKER COMPOSE 3-TIER)
-# THAM CHIẾU: DES-003 Section 2 & README.md Section 5
+# LMS INFRASTRUCTURE DEPLOYMENT (DOCKER COMPOSE 3-TIER ZERO-TRUST)
+# DỰ ÁN: BrainZone LMS Infrastructure
+# THAM CHIẾU: DES-003, ADR-001, ADR-006, ADR-008
 # ==============================================================================
-# (File khung: Cấu hình chi tiết các service sẽ được triển khai ở bước kế tiếp)
 
-services: {}
+services:
+  # ============================================================================
+  # 1. PostgreSQL 16 Shared Engine (Database-per-service per ADR-008)
+  # Phục vụ 6 Logical Databases độc lập cho 6 Microservices.
+  # AN NINH: Chỉ gắn vào lms-data-net (internal: true), TUYỆT ĐỐI CẤM mở cổng ra Host.
+  # ============================================================================
+  postgres_shared:
+    image: postgres:16-alpine
+    container_name: postgres_shared
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_ROOT_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_ROOT_PASSWORD:-lms_root_secure_password_2026}
+      POSTGRES_DB: postgres
+      # Cấu hình 6 Logical Databases & Dedicated Users
+      AUTH_DB_NAME: ${AUTH_DB_NAME:-auth_db}
+      AUTH_DB_USER: ${AUTH_DB_USER:-auth_user}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth_secure_pass_2026}
+      COURSE_DB_NAME: ${COURSE_DB_NAME:-course_db}
+      COURSE_DB_USER: ${COURSE_DB_USER:-course_user}
+      COURSE_DB_PASSWORD: ${COURSE_DB_PASSWORD:-course_secure_pass_2026}
+      COMMUNITY_DB_NAME: ${COMMUNITY_DB_NAME:-community_db}
+      COMMUNITY_DB_USER: ${COMMUNITY_DB_USER:-comm_user}
+      COMMUNITY_DB_PASSWORD: ${COMMUNITY_DB_PASSWORD:-comm_secure_pass_2026}
+      ENROLLMENT_DB_NAME: ${ENROLLMENT_DB_NAME:-enrollment_db}
+      ENROLLMENT_DB_USER: ${ENROLLMENT_DB_USER:-enroll_user}
+      ENROLLMENT_DB_PASSWORD: ${ENROLLMENT_DB_PASSWORD:-enroll_secure_pass_2026}
+      ASSESSMENT_DB_NAME: ${ASSESSMENT_DB_NAME:-assessment_db}
+      ASSESSMENT_DB_USER: ${ASSESSMENT_DB_USER:-assess_user}
+      ASSESSMENT_DB_PASSWORD: ${ASSESSMENT_DB_PASSWORD:-assess_secure_pass_2026}
+      NOTIFICATION_DB_NAME: ${NOTIFICATION_DB_NAME:-notification_db}
+      NOTIFICATION_DB_USER: ${NOTIFICATION_DB_USER:-notif_user}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-notif_secure_pass_2026}
+    volumes:
+      - pg_shared_data:/var/lib/postgresql/data
+      - ./scripts/init-multi-dbs.sh:/docker-entrypoint-initdb.d/init-multi-dbs.sh:ro
+    networks:
+      - lms-data-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
 
+  # ============================================================================
+  # 2. Redis 7 Alpine (ADR-006: Mutex Stream Lock, Token Blacklist, Cache)
+  # Phân vùng mạng: lms-app-net.
+  # ============================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    restart: unless-stopped
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD:-redis_secure_pass_2026}
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secure_pass_2026}
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - lms-app-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-redis_secure_pass_2026}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+  # ============================================================================
+  # 3. RabbitMQ 3.13 Management Alpine (ADR-001: Event Bus & DLQ)
+  # Port 5672: AMQP liên microservice; Port 15672: Web Management UI.
+  # Phân vùng mạng: lms-app-net.
+  # ============================================================================
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-lms_rabbit_admin}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-lms_rabbit_secure_pass_2026}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - lms-app-net
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+  # ============================================================================
+  # 4. MinIO S3 Object Storage (DES-003 §4.3: VOD Video, PDF & Avatar)
+  # Port 9000: S3 API; Port 9001: Web Console Management.
+  # Phân vùng mạng: lms-edge-net (Ingress) & lms-app-net (Internal SDK).
+  # ============================================================================
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-lms_minio_admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-lms_minio_secure_pass_2026}
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_storage:/data
+    networks:
+      - lms-edge-net
+      - lms-app-net
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+  # ============================================================================
+  # 5. MinIO Init Helper (Run-Once: Khởi tạo Buckets & Access Policy)
+  # Tự động chạy sau khi container minio đạt trạng thái healthy.
+  # ============================================================================
+  minio_init:
+    image: cgr.dev/chainguard/minio-client:latest-dev
+    container_name: minio_init
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-lms_minio_admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-lms_minio_secure_pass_2026}
+      MINIO_INTERNAL_ENDPOINT: ${MINIO_INTERNAL_ENDPOINT:-http://minio:9000}
+      MINIO_DEFAULT_BUCKETS: ${MINIO_DEFAULT_BUCKETS:-lms-media,lms-docs}
+    volumes:
+      - ./scripts/minio-init.sh:/scripts/minio-init.sh:ro
+    entrypoint: ["/bin/sh", "/scripts/minio-init.sh"]
+    networks:
+      - lms-app-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "2"
+
+# ==============================================================================
+# PHÂN VÙNG MẠNG BA TẦNG ZERO-TRUST (DES-003 §2)
+# ==============================================================================
 networks:
+  # 1. Tầng Mạng Biên (Public Ingress): Mở cổng ra ngoài Host
   lms-edge-net:
+    name: lms-edge-net
     driver: bridge
+
+  # 2. Tầng Mạng Ứng Dụng (Application & Middleware): Giao tiếp liên service nội bộ
   lms-app-net:
+    name: lms-app-net
     driver: bridge
+
+  # 3. Tầng Mạng Dữ Liệu Cô Lập: Cấm Internet, cách ly tuyệt đối CSDL
   lms-data-net:
+    name: lms-data-net
     driver: bridge
     internal: true
 
-volumes: {}
+# ==============================================================================
+# LƯU TRỮ BỀN VỮNG (PERSISTENT VOLUMES)
+# ==============================================================================
+volumes:
+  pg_shared_data:
+    name: pg_shared_data
+  redis_data:
+    name: redis_data
+  rabbitmq_data:
+    name: rabbitmq_data
+  minio_storage:
+    name: minio_storage
