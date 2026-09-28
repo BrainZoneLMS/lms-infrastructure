@@ -4,7 +4,7 @@ type: design
 title: Thiết kế Kỹ thuật & Lộ trình Triển khai Hạ tầng lms-infrastructure (Docker Compose 3-Tier & 6 Logical DBs)
 status: draft
 version: 0.1
-last_updated: 2026-09-26
+last_updated: 2026-09-28
 relates_to: [DES-001, ADR-008, ADR-001, ADR-006, ADR-009, DES-SRV-01, DES-SRV-02, DES-SRV-03, DES-SRV-04, DES-SRV-05, DES-SRV-06]
 ---
 
@@ -110,9 +110,9 @@ flowchart TD
         direction TB
         SrvAuth["auth-service (:8081)"]:::app
         SrvCourse["course-service (:8082)"]:::app
-        SrvEnroll["enrollment-service (:8083)"]:::app
-        SrvAssess["assessment-service (:8084)"]:::app
-        SrvComm["community-service (:8085)"]:::app
+        SrvComm["community-service (:8083)"]:::app
+        SrvEnroll["enrollment-service (:8084)"]:::app
+        SrvAssess["assessment-service (:8085)"]:::app
         SrvNotif["notification-service (:8086)"]:::app
 
         Redis["redis<br/>(Redis 7 - Port :6379)"]:::infra
@@ -257,9 +257,9 @@ Script `init-multi-dbs.sh` cần đảm bảo các nguyên tắc kỹ thuật sa
 | **`api-gateway`** | `lms-edge-net`<br>`lms-app-net` | `8080/tcp` | `8080:8080` | Điểm vào API trung tâm cho Mobile App & Postman. |
 | **`auth-service`** | `lms-app-net`<br>`lms-data-net` | `8081/tcp` | *Không mở* | Định danh, JWT, RBAC. |
 | **`course-service`** | `lms-app-net`<br>`lms-data-net` | `8082/tcp` | *Không mở* | Quản lý khóa học, đề cương, Shadow Draft. |
-| **`enrollment-service`**| `lms-app-net`<br>`lms-data-net` | `8083/tcp` | *Không mở* | Ghi danh, tiến độ, cấp chứng chỉ. |
-| **`assessment-service`**| `lms-app-net`<br>`lms-data-net` | `8084/tcp` | *Không mở* | Ngân hàng câu hỏi, bài thi Quiz, chấm điểm. |
-| **`community-service`** | `lms-app-net`<br>`lms-data-net` | `8085/tcp` | *Không mở* | Đánh giá review, hỏi đáp Q&A. |
+| **`community-service`** | `lms-app-net`<br>`lms-data-net` | `8083/tcp` | *Không mở* | Đánh giá review, hỏi đáp Q&A. |
+| **`enrollment-service`**| `lms-app-net`<br>`lms-data-net` | `8084/tcp` | *Không mở* | Ghi danh, tiến độ, cấp chứng chỉ. |
+| **`assessment-service`**| `lms-app-net`<br>`lms-data-net` | `8085/tcp` | *Không mở* | Ngân hàng câu hỏi, bài thi Quiz, chấm điểm. |
 | **`notification-service`**| `lms-app-net`<br>`lms-data-net`| `8086/tcp` | *Không mở* | In-app notification, email SMTP TLS. |
 | **`redis`** | `lms-app-net` | `6379/tcp` | *Không mở* | Token Blacklist, Rate Limit, Stream Lock. |
 | **`rabbitmq`** | `lms-app-net` | `5672/tcp`<br>`15672/tcp` | `15672:15672` | `15672` mở ra Host phục vụ Web UI quản trị broker; `5672` giữ nội bộ. |
