@@ -7,17 +7,55 @@
 # 1. Tạo bản sao file này thành 'docker-compose.override.yml':
 #    cp docker-compose.override.yml.example docker-compose.override.yml
 # 2. Khởi chạy: docker compose up -d
-# 3. Kết nối DBeaver / DataGrip tới CSDL qua localhost:5432
+# 3. Kết nối DBeaver / DataGrip tới từng CSDL qua localhost:5432..5437
 #
-# LƯU Ý: File này mở cổng 5432 và 6379 ra máy Host để debug cục bộ.
+# LƯU Ý: File này mở cổng 5432..5437 và 6379 ra máy Host để debug cục bộ.
 # File 'docker-compose.override.yml' đã được chặn trong .gitignore, không bị đẩy lên Git.
 # ==============================================================================
 
 services:
-  # Mở cổng PostgreSQL 16 ra máy Host (Chỉ dùng cho DBeaver / Navicat / pgAdmin)
-  postgres_shared:
+  # Mở cổng 6 PostgreSQL 16 containers ra máy Host (Chỉ dùng cho DBeaver / Navicat / pgAdmin)
+  postgres_auth:
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${AUTH_DB_HOST_PORT:-5432}:5432"
+    networks:
+      - lms-data-net
+      - lms-edge-net
+
+  postgres_course:
+    ports:
+      - "127.0.0.1:${COURSE_DB_HOST_PORT:-5433}:5432"
+    networks:
+      - lms-data-net
+      - lms-edge-net
+
+  postgres_community:
+    ports:
+      - "127.0.0.1:${COMMUNITY_DB_HOST_PORT:-5434}:5432"
+    networks:
+      - lms-data-net
+      - lms-edge-net
+
+  postgres_enrollment:
+    ports:
+      - "127.0.0.1:${ENROLLMENT_DB_HOST_PORT:-5435}:5432"
+    networks:
+      - lms-data-net
+      - lms-edge-net
+
+  postgres_assessment:
+    ports:
+      - "127.0.0.1:${ASSESSMENT_DB_HOST_PORT:-5436}:5432"
+    networks:
+      - lms-data-net
+      - lms-edge-net
+
+  postgres_notification:
+    ports:
+      - "127.0.0.1:${NOTIFICATION_DB_HOST_PORT:-5437}:5432"
+    networks:
+      - lms-data-net
+      - lms-edge-net
 
   # Mở cổng Redis ra máy Host (Dành cho Redis Insight / Redis Desktop Manager)
   redis:
