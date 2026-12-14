@@ -9,7 +9,8 @@
 # 2. Khởi chạy: docker compose up -d
 # 3. Kết nối DBeaver / DataGrip tới từng CSDL qua localhost:5432..5437
 #
-# LƯU Ý: File này mở cổng 5432..5437 và 6379 ra máy Host để debug cục bộ.
+# LƯU Ý: File này mở cổng 5432..5437 ra máy Host để debug & dev cục bộ.
+# Cổng Redis (6379), RabbitMQ (5672/15672) và MinIO (9000/9001) đã được mở sẵn trong docker-compose.yml.
 # File 'docker-compose.override.yml' đã được chặn trong .gitignore, không bị đẩy lên Git.
 # ==============================================================================
 
@@ -57,7 +58,5 @@ services:
       - lms-data-net
       - lms-edge-net
 
-  # Mở cổng Redis ra máy Host (Dành cho Redis Insight / Redis Desktop Manager)
-  redis:
-    ports:
-      - "127.0.0.1:6379:6379"
+  # Lưu ý: KHÔNG khai báo lại ports của redis (6379) ở đây vì docker-compose.yml
+  # đã mở cổng 6379:6379 sẵn; khai báo trùng sẽ gây lỗi "port is already allocated".
