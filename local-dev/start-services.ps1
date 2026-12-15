@@ -1,4 +1,4 @@
-﻿# ======================================================================
+# ======================================================================
 # PowerShell Script: Khoi chay Ha tang Docker, Microservices,
 # AI Recommendation Service, API Gateway va Frontend BrainZone LMS.
 # Ho tro:
@@ -9,7 +9,7 @@
 #   - Chon chay le tung nhom service: -Only auth,course,gateway,web
 # ======================================================================
 param(
-    [ValidateSet('full', 'thanh', 'phi')]
+    [ValidateSet('full', 'thanh', 'phi', 'ka')]
     [string]$Profile = 'full',
     [string[]]$Only,
     [switch]$LowRam,
@@ -299,6 +299,13 @@ if ($Only -and $Only.Count -gt 0) {
                 'lms-api-gateway', 'recommendation-service', 'brainzone-web'
             )
         }
+        'ka' {
+            # Che do cho Ka (Course + Community + phu thuoc toi thieu Auth/Enrollment/Gateway/Web)
+            $selectedKeys = @(
+                'auth-service', 'course-service', 'enrollment-service',
+                'community-service', 'lms-api-gateway', 'brainzone-web'
+            )
+        }
     }
 }
 
@@ -318,6 +325,9 @@ if ($InfraOnly) {
     if ($Profile -eq 'thanh') {
         $composeServices = @('postgres_auth', 'postgres_course', 'postgres_enrollment', 'postgres_assessment', 'redis', 'rabbitmq', 'minio', 'minio_init')
         $needMailpit = $false
+    } elseif ($Profile -eq 'ka') {
+        $composeServices = @('postgres_auth', 'postgres_course', 'postgres_community', 'postgres_enrollment', 'redis', 'rabbitmq', 'minio', 'minio_init')
+        $needMailpit = $false
     } else {
         $useAllCompose = $true
         $needMailpit = $true
@@ -327,6 +337,9 @@ if ($InfraOnly) {
     $needMailpit = $true
 } elseif (-not $customOnlyUsed -and $Profile -eq 'thanh') {
     $composeServices = @('postgres_auth', 'postgres_course', 'postgres_enrollment', 'postgres_assessment', 'redis', 'rabbitmq', 'minio', 'minio_init')
+    $needMailpit = $false
+} elseif (-not $customOnlyUsed -and $Profile -eq 'ka') {
+    $composeServices = @('postgres_auth', 'postgres_course', 'postgres_community', 'postgres_enrollment', 'redis', 'rabbitmq', 'minio', 'minio_init')
     $needMailpit = $false
 } else {
     $dockerMap = @{
