@@ -126,7 +126,7 @@ $allDbSpecs = @(
         Container = 'postgres_course'
         Database  = Get-EnvOrDefault $envMap 'COURSE_DB_NAME' 'course_db'
         User      = Get-EnvOrDefault $envMap 'COURSE_DB_USER' 'course_user'
-        KeepTables = @('flyway_schema_history')
+        KeepTables = @('flyway_schema_history', 'categories')
     },
     @{
         Key       = 'community'
@@ -206,7 +206,7 @@ if ($Mode -eq 'volumes') {
     if ($IncludeSeedTables) {
         Write-Host "Giu lai   : Chi 'flyway_schema_history' (xoa ca bang roles & notification_templates)." -ForegroundColor Yellow
     } else {
-        Write-Host "Giu lai   : 'flyway_schema_history', 'roles', 'notification_templates'." -ForegroundColor Green
+        Write-Host "Giu lai   : 'flyway_schema_history', 'roles', 'categories', 'notification_templates'." -ForegroundColor Green
     }
     Write-Host "Redis     : $(if ($doRedis) { 'FLUSHALL' } else { 'Bo qua' })" -ForegroundColor Cyan
     Write-Host "MinIO     : $(if ($IncludeMinio) { 'Xoa objects trong buckets (giu bucket)' } else { 'Giu nguyen (them -IncludeMinio neu muon xoa)' })" -ForegroundColor DarkGray
