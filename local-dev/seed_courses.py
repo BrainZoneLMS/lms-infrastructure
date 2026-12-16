@@ -24,6 +24,7 @@ Cách dùng:
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import subprocess
@@ -439,6 +440,34 @@ class ApiError(RuntimeError):
         self.url = url
 
 
+def decode_jwt_claims(token: str) -> Dict[str, Any]:
+    try:
+        parts = token.split(".")
+        if len(parts) < 2:
+            return {}
+        payload_b64 = parts[1]
+        payload_b64 += "=" * (-len(payload_b64) % 4)
+        return json.loads(base64.urlsafe_b64decode(payload_b64.encode("ascii")).decode("utf-8"))
+    except Exception:
+        return {}
+
+
+def build_auth_headers(token: Optional[str]) -> Dict[str, str]:
+    if not token:
+        return {}
+    headers = {"Authorization": f"Bearer {token}"}
+    claims = decode_jwt_claims(token)
+    user_id = claims.get("userId") or claims.get("user_id") or claims.get("sub")
+    if user_id:
+        headers["X-User-Id"] = str(user_id)
+    roles = claims.get("roles") or claims.get("authorities") or claims.get("role")
+    if isinstance(roles, list):
+        headers["X-User-Roles"] = ",".join(str(r) for r in roles if r)
+    elif isinstance(roles, str) and roles.strip():
+        headers["X-User-Roles"] = roles.strip()
+    return headers
+
+
 def http_json(
     method: str,
     url: str,
@@ -453,7 +482,7 @@ def http_json(
         headers["Content-Type"] = "application/json; charset=utf-8"
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     if token:
-        headers["Authorization"] = f"Bearer {token}"
+        headers.update(build_auth_headers(token))
     if extra_headers:
         headers.update(extra_headers)
 
@@ -780,11 +809,11 @@ def main() -> int:
         print("\n[DONE] Dry-run hoàn tất (chưa gọi API hay ghi dữ liệu).")
         return 0
 
-    # 1. Check Gateway health
+    # 1. Check Gateway + course-service availability (không dùng /actuator/health tổng vì có thể trả 503 khi chạy profile nhẹ tắt vài service)
     try:
-        http_json("GET", f"{gateway}/actuator/health", timeout=5)
+        http_json("GET", f"{gateway}/api/v1/categories", timeout=8)
     except Exception as exc:
-        print(f"[ERROR] Không kết nối được API Gateway tại {gateway}: {exc}", file=sys.stderr)
+        print(f"[ERROR] Không kết nối được API Gateway / course-service tại {gateway}: {exc}", file=sys.stderr)
         print("        Hãy khởi động hệ thống trước (start-services-ka.bat hoặc start-services.bat).", file=sys.stderr)
         return 1
 
