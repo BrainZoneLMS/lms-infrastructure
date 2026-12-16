@@ -25,8 +25,10 @@ from __future__ import annotations
 
 import argparse
 import base64
+import io
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
@@ -34,6 +36,12 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+try:
+    from PIL import Image, ImageDraw, ImageFont
+    HAS_PIL = True
+except ImportError:
+    HAS_PIL = False
 
 
 # ---------------------------------------------------------------------------
@@ -88,7 +96,10 @@ SEED_COURSES: List[Dict[str, Any]] = [
         "price": 0,
         "isFree": True,
         "estimatedDurationHours": 20,
-        "thumbnailUrl": "https://picsum.photos/seed/brainzone-java21/800/450",
+        "thumbnailSlug": "java-core-21-oop",
+        "thumbnailTheme": "java",
+        "thumbnailBadge": "JAVA & SPRING BOOT",
+        "thumbnailSubtitle": "OOP  •  Collections  •  Stream API  •  Spring Boot",
         "trailerVideoUrl": "https://www.youtube.com/watch?v=IcYpk-Kf4Fo",
         "shortDescription": "Nền tảng Java 21, OOP, Collections, Stream API và bước đầu xây dựng REST API với Spring Boot.",
         "description": "Khóa học giúp học viên làm chủ tư duy lập trình hướng đối tượng trên Java 21, hiểu sâu 4 tính chất OOP, nguyên lý SOLID và áp dụng ngay vào dự án Spring Boot đầu tiên.",
@@ -152,7 +163,10 @@ SEED_COURSES: List[Dict[str, Any]] = [
         "price": 690000,
         "isFree": False,
         "estimatedDurationHours": 24,
-        "thumbnailUrl": "https://picsum.photos/seed/brainzone-microservices/800/450",
+        "thumbnailSlug": "spring-boot-microservices",
+        "thumbnailTheme": "microservices",
+        "thumbnailBadge": "BACKEND ENGINEERING",
+        "thumbnailSubtitle": "API Gateway  •  Event-Driven  •  JWT Security",
         "trailerVideoUrl": "https://www.youtube.com/watch?v=xufLxAMWcvQ",
         "shortDescription": "Thiết kế hệ thống phân tán với Spring Cloud Gateway, Event-Driven Architecture (Kafka/RabbitMQ) và JWT Security.",
         "description": "Đi sâu vào 9 thành phần cốt lõi của hệ thống Microservices thực tế: API Gateway, Database-per-service, Outbox Pattern, Message Broker bất đồng bộ và xác thực bảo mật với JWT.",
@@ -223,7 +237,10 @@ SEED_COURSES: List[Dict[str, Any]] = [
         "price": 0,
         "isFree": True,
         "estimatedDurationHours": 16,
-        "thumbnailUrl": "https://picsum.photos/seed/brainzone-postgres/800/450",
+        "thumbnailSlug": "postgresql-16-redis",
+        "thumbnailTheme": "database",
+        "thumbnailBadge": "CƠ SỞ DỮ LIỆU",
+        "thumbnailSubtitle": "PostgreSQL 16  •  Indexing  •  Redis Cache-Aside",
         "trailerVideoUrl": "https://www.youtube.com/watch?v=zzZHU0rkE-4",
         "shortDescription": "Thiết kế lược đồ chuẩn hóa, Indexing B-Tree/GIN, Flyway Migration và chiến lược Cache-Aside với Redis 7.",
         "description": "Học cách thiết kế cơ sở dữ liệu PostgreSQL 16 chuẩn production, đọc hiểu EXPLAIN ANALYZE và kết hợp Redis Cache-Aside để giảm tải truy vấn đọc cho hệ thống web.",
@@ -286,7 +303,10 @@ SEED_COURSES: List[Dict[str, Any]] = [
         "price": 0,
         "isFree": True,
         "estimatedDurationHours": 14,
-        "thumbnailUrl": "https://picsum.photos/seed/brainzone-docker/800/450",
+        "thumbnailSlug": "docker-compose-devops",
+        "thumbnailTheme": "devops",
+        "thumbnailBadge": "DEVOPS & HẠ TẦNG",
+        "thumbnailSubtitle": "Docker Compose  •  Zero-Trust Net  •  MinIO S3",
         "trailerVideoUrl": "https://www.youtube.com/watch?v=KbOg_goFynk",
         "shortDescription": "Container hóa microservices, phân vùng mạng ba tầng Zero-Trust, quản lý Volume và Healthcheck.",
         "description": "Khóa học thực hành đóng gói dịch vụ với Docker, viết Docker Compose đa container cho PostgreSQL, Redis, RabbitMQ, MinIO kèm cơ chế kiểm tra sức khỏe tự động.",
@@ -335,7 +355,10 @@ SEED_COURSES: List[Dict[str, Any]] = [
         "price": 540000,
         "isFree": False,
         "estimatedDurationHours": 20,
-        "thumbnailUrl": "https://picsum.photos/seed/brainzone-react/800/450",
+        "thumbnailSlug": "react-19-frontend",
+        "thumbnailTheme": "frontend",
+        "thumbnailBadge": "FRONTEND DEVELOPMENT",
+        "thumbnailSubtitle": "React 19  •  Vite  •  Tailwind CSS  •  JWT Auth",
         "trailerVideoUrl": "https://www.youtube.com/watch?v=aG6Maqutxxw",
         "shortDescription": "Phát triển ứng dụng SPA với React 19, Vite, Tailwind CSS, Axios Interceptor và quản lý phiên JWT.",
         "description": "Hướng dẫn tổ chức dự án Frontend thực tế cho nền tảng học trực tuyến: phân tách API Client theo microservice, tự động refresh token, tải video VOD qua Pre-signed URL và tối ưu UI.",
@@ -384,7 +407,10 @@ SEED_COURSES: List[Dict[str, Any]] = [
         "price": 0,
         "isFree": True,
         "estimatedDurationHours": 18,
-        "thumbnailUrl": "https://picsum.photos/seed/brainzone-ml/800/450",
+        "thumbnailSlug": "machine-learning-python",
+        "thumbnailTheme": "ai",
+        "thumbnailBadge": "TRÍ TUỆ NHÂN TẠO",
+        "thumbnailSubtitle": "Python  •  TF-IDF  •  Implicit ALS  •  FastAPI",
         "trailerVideoUrl": "https://www.youtube.com/watch?v=2rrr0h331hs",
         "shortDescription": "Xây dựng pipeline học máy với Python, Scikit-learn, TF-IDF, Implicit ALS và đánh giá Precision@K / NDCG@K.",
         "description": "Khóa học cầu nối giữa lý thuyết Học máy và triển khai thực tế: từ biểu diễn văn bản TF-IDF, lọc cộng tác phản hồi ngầm (Implicit Feedback ALS) đến triển khai API gợi ý cá nhân hóa bằng FastAPI.",
@@ -760,12 +786,305 @@ def get_existing_course_titles(gateway: str, instructor_token: str) -> Dict[str,
     return existing
 
 
+# ---------------------------------------------------------------------------
+# Course Thumbnail Renderer (800x450 PNG) & MinIO lms-docs Uploader
+# ---------------------------------------------------------------------------
+
+LEVEL_LABELS_VI = {
+    "BEGINNER": "CƠ BẢN",
+    "INTERMEDIATE": "TRUNG CẤP",
+    "ADVANCED": "NÂNG CAO",
+    "ALL_LEVELS": "MỌI CẤP ĐỘ",
+}
+
+THUMBNAIL_THEMES: Dict[str, Dict[str, str]] = {
+    "java": {
+        "bg": "#0F172A", "grid": "#162238", "panel": "#1E1B2E",
+        "top_bar": "#D92D20", "badge_bg": "#D92D20", "ring1": "#3B2848", "ring2": "#5A3352",
+        "chip_border": "#F97316", "chip_text": "#FFEDD5", "line": "#FB923C", "node_border": "#F97316",
+    },
+    "microservices": {
+        "bg": "#0F172A", "grid": "#162238", "panel": "#132A3E",
+        "top_bar": "#D92D20", "badge_bg": "#D92D20", "ring1": "#1E4B63", "ring2": "#22657A",
+        "chip_border": "#38BDF8", "chip_text": "#E0F2FE", "line": "#2DD4BF", "node_border": "#38BDF8",
+    },
+    "database": {
+        "bg": "#0C1629", "grid": "#14233F", "panel": "#10284A",
+        "top_bar": "#2563EB", "badge_bg": "#1D4ED8", "ring1": "#1E3A6E", "ring2": "#244D8F",
+        "chip_border": "#60A5FA", "chip_text": "#DBEAFE", "line": "#60A5FA", "node_border": "#93C5FD",
+    },
+    "devops": {
+        "bg": "#0B191E", "grid": "#132830", "panel": "#0F2F36",
+        "top_bar": "#0D9488", "badge_bg": "#0F766E", "ring1": "#164E54", "ring2": "#1A6B6E",
+        "chip_border": "#2DD4BF", "chip_text": "#CCFBF1", "line": "#2DD4BF", "node_border": "#5EEAD4",
+    },
+    "frontend": {
+        "bg": "#18131A", "grid": "#261E29", "panel": "#2E1C19",
+        "top_bar": "#EA580C", "badge_bg": "#C2410C", "ring1": "#4D2B1F", "ring2": "#6B3824",
+        "chip_border": "#FDBA74", "chip_text": "#FFEDD5", "line": "#FB923C", "node_border": "#FDBA74",
+    },
+    "ai": {
+        "bg": "#131124", "grid": "#1E1B38", "panel": "#211942",
+        "top_bar": "#7C3AED", "badge_bg": "#6D28D9", "ring1": "#362568", "ring2": "#4C328C",
+        "chip_border": "#C4B5FD", "chip_text": "#EDE9FE", "line": "#A78BFA", "node_border": "#C4B5FD",
+    },
+}
+
+
+def _load_font(candidates: List[str], size: int) -> Any:
+    for p in candidates:
+        if os.path.exists(p):
+            return ImageFont.truetype(p, size)
+    return ImageFont.load_default()
+
+
+def _wrap_text(draw: Any, text: str, font: Any, max_width: int, max_lines: int = 2) -> List[str]:
+    words = text.split()
+    lines: List[str] = []
+    curr = ""
+    for w in words:
+        trial = f"{curr} {w}".strip()
+        bbox = draw.textbbox((0, 0), trial, font=font)
+        if (bbox[2] - bbox[0]) <= max_width or not curr:
+            curr = trial
+        else:
+            lines.append(curr)
+            curr = w
+            if len(lines) >= max_lines - 1:
+                break
+    if curr:
+        rest_idx = sum(len(l.split()) for l in lines)
+        remaining = " ".join(words[rest_idx:])
+        lines.append(remaining)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+    return lines
+
+
+def _draw_theme_diagram(draw: Any, theme_key: str, t: Dict[str, str], font_b: Any, font_s: Any) -> None:
+    if theme_key == "java":
+        boxes = [(660, 128, "CLASS"), (660, 215, "SERVICE"), (660, 302, "REST API")]
+        for i in range(len(boxes) - 1):
+            draw.line([(660, boxes[i][1] + 22), (660, boxes[i + 1][1] - 22)], fill=t["line"], width=2)
+        for nx, ny, lbl in boxes:
+            draw.rounded_rectangle([nx - 66, ny - 22, nx + 66, ny + 22], radius=8, fill=t["bg"], outline=t["node_border"], width=2)
+            bb = draw.textbbox((0, 0), lbl, font=font_b)
+            draw.text((nx - (bb[2] - bb[0]) / 2, ny - (bb[3] - bb[1]) / 2 - 2), lbl, fill="#F8FAFC", font=font_b)
+    elif theme_key == "database":
+        # Cylinder DB + Redis cache node
+        draw.rounded_rectangle([585, 115, 735, 195], radius=14, fill=t["bg"], outline=t["node_border"], width=2)
+        draw.ellipse([585, 103, 735, 130], fill=t["panel"], outline=t["node_border"], width=2)
+        bb = draw.textbbox((0, 0), "POSTGRES 16", font=font_b)
+        draw.text((660 - (bb[2] - bb[0]) / 2, 150), "POSTGRES 16", fill="#F8FAFC", font=font_b)
+        draw.line([(660, 198), (660, 250)], fill=t["line"], width=2)
+        draw.rounded_rectangle([590, 252, 730, 312], radius=10, fill=t["bg"], outline="#F87171", width=2)
+        bb2 = draw.textbbox((0, 0), "REDIS CACHE", font=font_b)
+        draw.text((660 - (bb2[2] - bb2[0]) / 2, 274), "REDIS CACHE", fill="#FEE2E2", font=font_b)
+    elif theme_key == "devops":
+        layers = [(130, "EDGE NET"), (215, "APP NET"), (300, "DATA NET")]
+        for ly, lbl in layers:
+            draw.rounded_rectangle([570, ly - 24, 750, ly + 24], radius=8, fill=t["bg"], outline=t["node_border"], width=2)
+            bb = draw.textbbox((0, 0), lbl, font=font_b)
+            draw.text((660 - (bb[2] - bb[0]) / 2, ly - (bb[3] - bb[1]) / 2 - 2), lbl, fill="#F8FAFC", font=font_b)
+        draw.line([(660, 154), (660, 191)], fill=t["line"], width=2)
+        draw.line([(660, 239), (660, 276)], fill=t["line"], width=2)
+    elif theme_key == "frontend":
+        # Browser card wireframe
+        draw.rounded_rectangle([568, 118, 756, 314], radius=10, fill=t["bg"], outline=t["node_border"], width=2)
+        draw.line([(568, 146), (756, 146)], fill=t["node_border"], width=1)
+        for dx, col in [(584, "#F87171"), (600, "#FBBF24"), (616, "#34D399")]:
+            draw.ellipse([dx, 128, dx + 8, 136], fill=col)
+        draw.rounded_rectangle([584, 162, 740, 206], radius=6, fill=t["panel"], outline=t["line"], width=1)
+        bb = draw.textbbox((0, 0), "<React19 />", font=font_b)
+        draw.text((662 - (bb[2] - bb[0]) / 2, 176), "<React19 />", fill="#FFEDD5", font=font_b)
+        draw.rounded_rectangle([584, 222, 656, 294], radius=6, fill=t["panel"], outline=t["chip_border"], width=1)
+        draw.rounded_rectangle([668, 222, 740, 294], radius=6, fill=t["panel"], outline=t["chip_border"], width=1)
+        draw.text((606, 250), "UI", fill="#F8FAFC", font=font_s)
+        draw.text((688, 250), "API", fill="#F8FAFC", font=font_s)
+    elif theme_key == "ai":
+        # 3-layer neural / recommender graph
+        cols = [
+            [(585, 145), (585, 220), (585, 295)],
+            [(660, 175), (660, 265)],
+            [(735, 145), (735, 220), (735, 295)],
+        ]
+        for l_idx in range(len(cols) - 1):
+            for x1, y1 in cols[l_idx]:
+                for x2, y2 in cols[l_idx + 1]:
+                    draw.line([(x1, y1), (x2, y2)], fill=t["line"], width=1)
+        for layer in cols:
+            for nx, ny in layer:
+                draw.ellipse([nx - 14, ny - 14, nx + 14, ny + 14], fill=t["bg"], outline=t["node_border"], width=2)
+        bb = draw.textbbox((0, 0), "TF-IDF + ALS", font=font_s)
+        draw.text((660 - (bb[2] - bb[0]) / 2, 326), "TF-IDF + ALS", fill="#EDE9FE", font=font_s)
+    else:
+        nodes = [(660, 138, "GW"), (585, 230, "AUTH"), (732, 230, "COURSE"), (660, 322, "MQ")]
+        for x1, y1, _ in nodes:
+            for x2, y2, _ in nodes:
+                if (x1, y1) != (x2, y2):
+                    draw.line([(x1, y1), (x2, y2)], fill=t["line"], width=1)
+        for nx, ny, lbl in nodes:
+            draw.rounded_rectangle([nx - 38, ny - 20, nx + 38, ny + 20], radius=8, fill=t["bg"], outline=t["node_border"], width=2)
+            bb = draw.textbbox((0, 0), lbl, font=font_b)
+            draw.text((nx - (bb[2] - bb[0]) / 2, ny - (bb[3] - bb[1]) / 2 - 2), lbl, fill="#F8FAFC", font=font_b)
+
+
+def render_course_thumbnail_png(spec: Dict[str, Any]) -> bytes:
+    theme_key = str(spec.get("thumbnailTheme") or "microservices")
+    t = THUMBNAIL_THEMES.get(theme_key, THUMBNAIL_THEMES["microservices"])
+
+    W, H = 800, 450
+    img = Image.new("RGB", (W, H), t["bg"])
+    draw = ImageDraw.Draw(img)
+
+    for x in range(0, W, 40):
+        draw.line([(x, 0), (x, H)], fill=t["grid"], width=1)
+    for y in range(0, H, 40):
+        draw.line([(0, y), (W, y)], fill=t["grid"], width=1)
+
+    draw.polygon([(555, 0), (800, 0), (800, 450), (470, 450)], fill=t["panel"])
+    draw.ellipse([535, 65, 860, 390], outline=t["ring1"], width=2)
+    draw.ellipse([585, 115, 810, 340], outline=t["ring2"], width=2)
+    draw.line([(0, 0), (800, 0)], fill=t["top_bar"], width=8)
+
+    f_serif_b = _load_font([r"C:\Windows\Fonts\palab.ttf", r"C:\Windows\Fonts\georgiab.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"], 34)
+    f_serif_s = _load_font([r"C:\Windows\Fonts\pala.ttf", r"C:\Windows\Fonts\georgia.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"], 18)
+    f_mono_b = _load_font([r"C:\Windows\Fonts\consolab.ttf", r"C:\Windows\Fonts\courbd.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"], 15)
+    f_mono = _load_font([r"C:\Windows\Fonts\consola.ttf", r"C:\Windows\Fonts\cour.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"], 14)
+
+    badge_text = str(spec.get("thumbnailBadge") or "BRAINZONE COURSE").upper()
+    bb_badge = draw.textbbox((0, 0), badge_text, font=f_mono_b)
+    bw = (bb_badge[2] - bb_badge[0]) + 28
+    draw.rounded_rectangle([44, 38, 44 + bw, 72], radius=6, fill=t["badge_bg"])
+    draw.text((58, 47), badge_text, fill="#FFFFFF", font=f_mono_b)
+
+    lvl_text = LEVEL_LABELS_VI.get(str(spec.get("level", "BEGINNER")).upper(), "CƠ BẢN")
+    bb_lvl = draw.textbbox((0, 0), lvl_text, font=f_mono_b)
+    lw = (bb_lvl[2] - bb_lvl[0]) + 26
+    lx = 44 + bw + 12
+    draw.rounded_rectangle([lx, 38, lx + lw, 72], radius=6, fill="#1E293B", outline="#334155", width=1)
+    draw.text((lx + 13, 47), lvl_text, fill="#CBD5E1", font=f_mono_b)
+
+    title_lines = _wrap_text(draw, str(spec["title"]), f_serif_b, max_width=470, max_lines=2)
+    ty = 108 if len(title_lines) == 2 else 132
+    for line in title_lines:
+        draw.text((44, ty), line, fill="#F8FAFC", font=f_serif_b)
+        ty += 46
+
+    subtitle = str(spec.get("thumbnailSubtitle") or "")
+    if subtitle:
+        draw.text((44, 224), subtitle, fill="#94A3B8", font=f_serif_s)
+
+    chips = list(spec.get("skillsGained") or [])[:4]
+    cx, cy = 44, 278
+    for chip in chips:
+        chip_str = str(chip)
+        bb = draw.textbbox((0, 0), chip_str, font=f_mono)
+        cw = (bb[2] - bb[0]) + 22
+        if cx + cw > 495:
+            break
+        draw.rounded_rectangle([cx, cy, cx + cw, cy + 32], radius=5, fill="#1E293B", outline=t["chip_border"], width=1)
+        draw.text((cx + 11, cy + 8), chip_str, fill=t["chip_text"], font=f_mono)
+        cx += cw + 8
+
+    _draw_theme_diagram(draw, theme_key, t, f_mono_b, f_mono)
+
+    hours = int(spec.get("estimatedDurationHours") or 16)
+    draw.line([(44, 375), (756, 375)], fill="#334155", width=1)
+    draw.text((44, 393), "BRAINZONE LMS", fill="#F8FAFC", font=f_mono_b)
+    draw.text((196, 394), f"|  {hours} giờ  •  Video VOD + Đề cương chuẩn", fill="#94A3B8", font=f_mono)
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+def extract_youtube_id(url: str) -> Optional[str]:
+    m = re.search(r"(?:v=|youtu\.be/)([A-Za-z0-9_-]{6,})", url or "")
+    return m.group(1) if m else None
+
+
+def upload_bytes_to_minio_docs(
+    object_rel_path: str,
+    data: bytes,
+    minio_user: str,
+    minio_pass: str,
+    minio_public_endpoint: str,
+) -> Optional[str]:
+    ext = Path(object_rel_path).suffix or ".png"
+    tmp_name = f"/tmp/seed_thumb_{os.getpid()}{ext}"
+    sh_cmd = (
+        f"cat > '{tmp_name}' && "
+        f"mc alias set seed_minio http://127.0.0.1:9000 \"$SEED_MINIO_USER\" \"$SEED_MINIO_PASS\" >/dev/null && "
+        f"mc cp '{tmp_name}' 'seed_minio/lms-docs/{object_rel_path}' >/dev/null && "
+        f"rm -f '{tmp_name}'"
+    )
+    proc = subprocess.run(
+        [
+            "docker", "exec", "-i",
+            "-e", f"SEED_MINIO_USER={minio_user}",
+            "-e", f"SEED_MINIO_PASS={minio_pass}",
+            "minio", "/bin/sh", "-c", sh_cmd,
+        ],
+        input=data,
+        capture_output=True,
+    )
+    if proc.returncode != 0:
+        return None
+    return f"{minio_public_endpoint.rstrip('/')}/lms-docs/{object_rel_path}"
+
+
+def resolve_course_thumbnail(
+    spec: Dict[str, Any],
+    workspace_root: Path,
+    minio_user: str,
+    minio_pass: str,
+    minio_public_endpoint: str,
+) -> Tuple[str, str]:
+    slug = str(spec.get("thumbnailSlug") or "course-cover")
+    custom_dir = workspace_root / "lms-infrastructure" / "local-dev" / "assets" / "thumbnails"
+    for ext in (".png", ".jpg", ".jpeg", ".webp"):
+        custom_file = custom_dir / f"{slug}{ext}"
+        if custom_file.exists():
+            url = upload_bytes_to_minio_docs(
+                f"thumbnails/{slug}{ext}", custom_file.read_bytes(), minio_user, minio_pass, minio_public_endpoint
+            )
+            if url:
+                return url, f"MINIO (ảnh tùy chỉnh: {custom_file.name})"
+
+    if HAS_PIL:
+        png_bytes = render_course_thumbnail_png(spec)
+        url = upload_bytes_to_minio_docs(
+            f"thumbnails/{slug}.png", png_bytes, minio_user, minio_pass, minio_public_endpoint
+        )
+        if url:
+            return url, f"MINIO (PNG tự render: thumbnails/{slug}.png)"
+
+    yt_id = extract_youtube_id(str(spec.get("trailerVideoUrl") or ""))
+    if yt_id:
+        return f"https://i.ytimg.com/vi/{yt_id}/hqdefault.jpg", f"YOUTUBE thumb ({yt_id})"
+    return "", "NONE"
+
+
+def update_course_thumbnail_db(course_db_user: str, course_db_name: str, course_id: str, thumbnail_url: str) -> None:
+    safe_url = thumbnail_url.replace("'", "''")
+    safe_id = course_id.replace("'", "''")
+    sql = f"UPDATE courses SET thumbnail_url = '{safe_url}', updated_at = CURRENT_TIMESTAMP WHERE course_id = '{safe_id}';"
+    rc, _, err = run_cmd(
+        ["docker", "exec", "-i", "postgres_course", "psql", "-U", course_db_user, "-d", course_db_name, "-v", "ON_ERROR_STOP=1"],
+        stdin_text=sql,
+    )
+    if rc != 0:
+        raise RuntimeError(f"Không cập nhật được thumbnail_url cho {course_id}: {err}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Seed khóa học & video mẫu cho BrainZone LMS qua API Gateway.")
     parser.add_argument("--gateway", default="http://localhost:8080", help="URL API Gateway (mặc định: http://localhost:8080)")
     parser.add_argument("--dry-run", action="store_true", help="Chỉ in kế hoạch seed, không gọi API hay ghi DB")
     parser.add_argument("--keep-draft", action="store_true", help="Giữ khóa học ở trạng thái DRAFT (không nộp duyệt/approve)")
     parser.add_argument("--youtube-only", action="store_true", help="Luôn dùng link YouTube thay vì MinIO/file local")
+    parser.add_argument("--refresh-thumbnails", action="store_true", help="Render & upload lại ảnh bìa PNG lên MinIO cho cả các khóa học đã tồn tại")
     args = parser.parse_args()
 
     script_dir = Path(__file__).resolve().parent
@@ -775,6 +1094,11 @@ def main() -> int:
     redis_pass = env_map.get("REDIS_PASSWORD", "redis_secure_pass_2026")
     auth_db_user = env_map.get("AUTH_DB_USER", "auth_user")
     auth_db_name = env_map.get("AUTH_DB_NAME", "auth_db")
+    course_db_user = env_map.get("COURSE_DB_USER", "course_user")
+    course_db_name = env_map.get("COURSE_DB_NAME", "course_db")
+    minio_user = env_map.get("MINIO_ROOT_USER", "lms_minio_admin")
+    minio_pass = env_map.get("MINIO_ROOT_PASSWORD", "lms_minio_secure_pass_2026")
+    minio_public = env_map.get("MINIO_PUBLIC_ENDPOINT", "http://localhost:9000")
     gateway = args.gateway.rstrip("/")
 
     print("=" * 70)
@@ -844,8 +1168,15 @@ def main() -> int:
 
     for spec in SEED_COURSES:
         title = spec["title"]
-        if title.strip().lower() in existing_titles:
-            print(f"  [SKIP] Khóa học đã tồn tại: {title}")
+        existing_id = existing_titles.get(title.strip().lower())
+        if existing_id:
+            if args.refresh_thumbnails:
+                thumb_url, thumb_src = resolve_course_thumbnail(spec, workspace_root, minio_user, minio_pass, minio_public)
+                if thumb_url:
+                    update_course_thumbnail_db(course_db_user, course_db_name, existing_id, thumb_url)
+                    print(f"  [THUMB] Cập nhật thumbnail cho '{title}' -> {thumb_src}")
+            else:
+                print(f"  [SKIP] Khóa học đã tồn tại: {title}")
             skipped_count += 1
             continue
 
@@ -857,6 +1188,8 @@ def main() -> int:
         if not category_id:
             category_id = next(iter(slug_map.values()))
 
+        thumb_url, thumb_src = resolve_course_thumbnail(spec, workspace_root, minio_user, minio_pass, minio_public)
+
         course_payload = {
             "title": title,
             "categoryId": category_id,
@@ -864,7 +1197,7 @@ def main() -> int:
             "learningMode": spec["learningMode"],
             "shortDescription": spec["shortDescription"],
             "description": spec["description"],
-            "thumbnailUrl": spec["thumbnailUrl"],
+            "thumbnailUrl": thumb_url,
             "trailerVideoUrl": spec["trailerVideoUrl"],
             "price": spec["price"],
             "isFree": spec["isFree"],
@@ -877,7 +1210,7 @@ def main() -> int:
         }
         course = http_json("POST", f"{gateway}/api/v1/instructor/courses", course_payload, token=instructor_token)
         course_id = str(course.get("courseId") or course.get("id"))
-        print(f"  [CREATE] {title} (id={course_id})")
+        print(f"  [CREATE] {title} (id={course_id}) | Thumb: {thumb_src}")
 
         for ch_idx, ch_spec in enumerate(spec["chapters"], 1):
             chapter = http_json(
