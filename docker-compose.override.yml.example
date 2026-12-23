@@ -58,5 +58,12 @@ services:
       - lms-data-net
       - lms-edge-net
 
+  postgres_recommendation:
+    ports:
+      - "127.0.0.1:${RECOMMENDATION_DB_HOST_PORT:-5438}:5432"
+    networks:
+      - lms-data-net
+      - lms-edge-net
+
   # Lưu ý: KHÔNG khai báo lại ports của redis (6379) ở đây vì docker-compose.yml
   # đã mở cổng 6379:6379 sẵn; khai báo trùng sẽ gây lỗi "port is already allocated".

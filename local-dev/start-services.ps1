@@ -300,10 +300,10 @@ if ($Only -and $Only.Count -gt 0) {
             )
         }
         'ka' {
-            # Che do cho Ka (Course + Community + phu thuoc toi thieu Auth/Enrollment/Gateway/Web)
+            # Che do cho Ka (Course + Community + AI Recommend + phu thuoc toi thieu Auth/Enrollment/Gateway/Web)
             $selectedKeys = @(
                 'auth-service', 'course-service', 'enrollment-service',
-                'community-service', 'lms-api-gateway', 'brainzone-web'
+                'community-service', 'lms-api-gateway', 'recommendation-service', 'brainzone-web'
             )
         }
     }
@@ -326,7 +326,7 @@ if ($InfraOnly) {
         $composeServices = @('postgres_auth', 'postgres_course', 'postgres_enrollment', 'postgres_assessment', 'redis', 'rabbitmq', 'minio', 'minio_init')
         $needMailpit = $false
     } elseif ($Profile -eq 'ka') {
-        $composeServices = @('postgres_auth', 'postgres_course', 'postgres_community', 'postgres_enrollment', 'redis', 'rabbitmq', 'minio', 'minio_init')
+        $composeServices = @('postgres_auth', 'postgres_course', 'postgres_community', 'postgres_enrollment', 'postgres_recommendation', 'redis', 'rabbitmq', 'minio', 'minio_init')
         $needMailpit = $false
     } else {
         $useAllCompose = $true
@@ -339,7 +339,7 @@ if ($InfraOnly) {
     $composeServices = @('postgres_auth', 'postgres_course', 'postgres_enrollment', 'postgres_assessment', 'redis', 'rabbitmq', 'minio', 'minio_init')
     $needMailpit = $false
 } elseif (-not $customOnlyUsed -and $Profile -eq 'ka') {
-    $composeServices = @('postgres_auth', 'postgres_course', 'postgres_community', 'postgres_enrollment', 'redis', 'rabbitmq', 'minio', 'minio_init')
+    $composeServices = @('postgres_auth', 'postgres_course', 'postgres_community', 'postgres_enrollment', 'postgres_recommendation', 'redis', 'rabbitmq', 'minio', 'minio_init')
     $needMailpit = $false
 } else {
     $dockerMap = @{
@@ -349,7 +349,7 @@ if ($InfraOnly) {
         'assessment-service'     = @('postgres_assessment', 'redis', 'rabbitmq')
         'community-service'      = @('postgres_community', 'redis', 'rabbitmq')
         'notification-service'   = @('postgres_notification', 'redis', 'rabbitmq')
-        'recommendation-service' = @('redis')
+        'recommendation-service' = @('postgres_recommendation', 'postgres_course', 'postgres_enrollment', 'postgres_community', 'postgres_auth', 'redis', 'rabbitmq')
     }
     foreach ($k in $selectedKeys) {
         if ($dockerMap.ContainsKey($k)) {
@@ -618,12 +618,13 @@ if ($needDocker) {
 
     # Canh bao neu cong PostgreSQL bi ung dung ngoai Docker chiem (vi du PostgreSQL cai san tren Windows)
     $dbPortCheck = @{
-        'postgres_auth'         = 5432
-        'postgres_course'       = 5433
-        'postgres_community'    = 5434
-        'postgres_enrollment'   = 5435
-        'postgres_assessment'   = 5436
-        'postgres_notification' = 5437
+        'postgres_auth'           = 5432
+        'postgres_course'         = 5433
+        'postgres_community'      = 5434
+        'postgres_enrollment'     = 5435
+        'postgres_assessment'     = 5436
+        'postgres_notification'   = 5437
+        'postgres_recommendation' = 5438
     }
     foreach ($dbName in $dbPortCheck.Keys) {
         if ($useAllCompose -or ($composeServices -contains $dbName)) {
@@ -670,7 +671,7 @@ if ($needDocker) {
         $containersToWait = @(
             'postgres_auth', 'postgres_course', 'postgres_community',
             'postgres_enrollment', 'postgres_assessment', 'postgres_notification',
-            'redis', 'rabbitmq', 'minio'
+            'postgres_recommendation', 'redis', 'rabbitmq', 'minio'
         )
     } else {
         $containersToWait = @($composeServices | Where-Object { $_ -ne 'minio_init' })
@@ -908,10 +909,39 @@ $allSpecs = @(
         EnvVars = @{
             RECOMMENDATION_HOST = '0.0.0.0'
             RECOMMENDATION_PORT = '8087'
+            DB_SYNC_ENABLED = 'true'
+            COURSE_DB_HOST = 'localhost'
+            COURSE_DB_PORT = '5433'
+            COURSE_DB_NAME = 'course_db'
+            COURSE_DB_USER = 'course_user'
+            COURSE_DB_PASSWORD = 'course_secure_pass_2026'
+            COMMUNITY_DB_HOST = 'localhost'
+            COMMUNITY_DB_PORT = '5434'
+            COMMUNITY_DB_NAME = 'community_db'
+            COMMUNITY_DB_USER = 'comm_user'
+            COMMUNITY_DB_PASSWORD = 'comm_secure_pass_2026'
+            ENROLLMENT_DB_HOST = 'localhost'
+            ENROLLMENT_DB_PORT = '5435'
+            ENROLLMENT_DB_NAME = 'enrollment_db'
+            ENROLLMENT_DB_USER = 'enroll_user'
+            ENROLLMENT_DB_PASSWORD = 'enroll_secure_pass_2026'
+            AUTH_DB_HOST = 'localhost'
+            AUTH_DB_PORT = '5432'
+            AUTH_DB_NAME = 'auth_db'
+            AUTH_DB_USER = 'auth_user'
+            AUTH_DB_PASSWORD = 'auth_secure_pass_2026'
+            RECOMMENDATION_DB_HOST = 'localhost'
+            RECOMMENDATION_DB_PORT = '5438'
+            RECOMMENDATION_DB_NAME = 'recommendation_db'
+            RECOMMENDATION_DB_USER = 'rec_user'
+            RECOMMENDATION_DB_PASSWORD = 'rec_secure_pass_2026'
             REDIS_URL = 'redis://:redis_secure_pass_2026@localhost:6379/0'
+            RABBITMQ_ENABLED = 'true'
+            RABBITMQ_URL = 'amqp://lms_rabbit_admin:lms_rabbit_secure_pass_2026@localhost:5672/%2F'
+            MINIO_PUBLIC_URL = 'http://localhost:9000'
             PYTHONUNBUFFERED = '1'
         }
-        RunCommand = '$pyExe = $null; $pyArgs = @(); if (Test-Path .venv\Scripts\python.exe) { $pyExe = ".\.venv\Scripts\python.exe" } elseif ((Get-Command python -ErrorAction SilentlyContinue) -and ((Get-Command python).Source -notlike "*\WindowsApps\python.exe")) { $pyExe = "python" } elseif (Get-Command py -ErrorAction SilentlyContinue) { $pyExe = "py"; $pyArgs = @("-3") } else { Write-Error "Khong tim thay Python 3."; exit 1 }; & $pyExe @pyArgs -c "import fastapi, uvicorn, sklearn" 2>$null; if ($LASTEXITCODE -ne 0) { Write-Host "Dang cai dat dependencies cho AI service..." -ForegroundColor Yellow; & $pyExe @pyArgs -m pip install -r requirements.txt }; & $pyExe @pyArgs -m uvicorn app.main:app --host 0.0.0.0 --port 8087'
+        RunCommand = '$pyExe = $null; $pyArgs = @(); if (Test-Path .venv\Scripts\python.exe) { $pyExe = ".\.venv\Scripts\python.exe" } elseif ((Get-Command python -ErrorAction SilentlyContinue) -and ((Get-Command python).Source -notlike "*\WindowsApps\python.exe")) { $pyExe = "python" } elseif (Get-Command py -ErrorAction SilentlyContinue) { $pyExe = "py"; $pyArgs = @("-3") } else { Write-Error "Khong tim thay Python 3."; exit 1 }; & $pyExe @pyArgs -c "import fastapi, uvicorn, sklearn, psycopg2, pika" 2>$null; if ($LASTEXITCODE -ne 0) { Write-Host "Dang cai dat dependencies cho AI service..." -ForegroundColor Yellow; & $pyExe @pyArgs -m pip install -r requirements.txt }; & $pyExe @pyArgs -m uvicorn app.main:app --host 0.0.0.0 --port 8087'
     },
     @{
         Key = 'brainzone-web'
