@@ -113,7 +113,7 @@ SEED_COURSES: List[Dict[str, Any]] = [
         "prerequisites": ["Tư duy lập trình cơ bản"],
         "chapters": [
             {
-                "title": "Nền tảng OOP trong Java 21",
+                "title": "Chương 1: Nền tảng OOP trong Java 21",
                 "description": "Các khái niệm cốt lõi về lớp, đối tượng, đóng gói, kế thừa và đa hình.",
                 "lessons": [
                     {
@@ -140,7 +140,7 @@ SEED_COURSES: List[Dict[str, Any]] = [
                 ],
             },
             {
-                "title": "Xây dựng REST API với Spring Boot",
+                "title": "Chương 2: Xây dựng REST API với Spring Boot",
                 "description": "Tổng quan kiến trúc Spring Boot, IoC Container và luồng xử lý HTTP request.",
                 "lessons": [
                     {
@@ -180,7 +180,7 @@ SEED_COURSES: List[Dict[str, Any]] = [
         "prerequisites": ["Java Core", "REST API cơ bản", "SQL cơ bản"],
         "chapters": [
             {
-                "title": "Tổng quan Kiến trúc Microservices & Event-Driven",
+                "title": "Chương 1: Tổng quan Kiến trúc Microservices & Event-Driven",
                 "description": "Các thành phần cốt lõi giúp hệ thống phân tán vận hành ổn định ở quy mô lớn.",
                 "lessons": [
                     {
@@ -202,7 +202,7 @@ SEED_COURSES: List[Dict[str, Any]] = [
                 ],
             },
             {
-                "title": "Xác thực & Bảo mật với JWT",
+                "title": "Chương 2: Xác thực & Bảo mật với JWT",
                 "description": "Cơ chế ký số Access/Refresh Token, Token Blacklist trên Redis và kiểm soát vai trò RBAC.",
                 "lessons": [
                     {
@@ -254,7 +254,7 @@ SEED_COURSES: List[Dict[str, Any]] = [
         "prerequisites": ["SQL cơ bản"],
         "chapters": [
             {
-                "title": "Nền tảng PostgreSQL 16 & Thiết kế Schema",
+                "title": "Chương 1: Nền tảng PostgreSQL 16 & Thiết kế Schema",
                 "description": "Tổng quan kiến trúc PostgreSQL, MVCC và quản lý migration.",
                 "lessons": [
                     {
@@ -280,7 +280,7 @@ SEED_COURSES: List[Dict[str, Any]] = [
                 ],
             },
             {
-                "title": "Tăng tốc hệ thống với Redis Caching",
+                "title": "Chương 2: Tăng tốc hệ thống với Redis Caching",
                 "description": "Giảm tải truy vấn CSDL với mô hình Cache-Aside và cơ chế xóa cache khi ghi.",
                 "lessons": [
                     {
@@ -320,7 +320,7 @@ SEED_COURSES: List[Dict[str, Any]] = [
         "prerequisites": ["Làm quen dòng lệnh cơ bản"],
         "chapters": [
             {
-                "title": "Container hóa ứng dụng với Docker",
+                "title": "Chương 1: Container hóa ứng dụng với Docker",
                 "description": "Nền tảng về container và cách đóng gói dịch vụ gọn nhẹ.",
                 "lessons": [
                     {
@@ -372,7 +372,7 @@ SEED_COURSES: List[Dict[str, Any]] = [
         "prerequisites": ["HTML", "CSS", "JavaScript ES6"],
         "chapters": [
             {
-                "title": "Khởi đầu với React & Tư duy Component",
+                "title": "Chương 1: Khởi đầu với React & Tư duy Component",
                 "description": "Hiểu Virtual DOM, State, Props và cấu trúc dự án SPA hiện đại.",
                 "lessons": [
                     {
@@ -424,7 +424,7 @@ SEED_COURSES: List[Dict[str, Any]] = [
         "prerequisites": ["Python cơ bản", "Xác suất thống kê cơ bản"],
         "chapters": [
             {
-                "title": "Nhập môn Machine Learning & Hệ gợi ý Lai",
+                "title": "Chương 1: Nhập môn Machine Learning & Hệ gợi ý Lai",
                 "description": "Cách máy tính học quy luật từ dữ liệu tương tác thay vì viết luật cứng.",
                 "lessons": [
                     {
@@ -1267,6 +1267,16 @@ def main() -> int:
             print("      -> Giữ trạng thái [DRAFT]")
 
         created_count += 1
+
+    # Kích hoạt đồng bộ ngay cho AI Recommendation Service nếu đang chạy (best-effort)
+    try:
+        sync_res = http_json("POST", f"{gateway}/api/v1/recommendations/sync", {})
+        print(
+            f"[SYNC] Recommendation Service đã cập nhật mô hình: "
+            f"source={sync_res.get('dataSource')} | courses={sync_res.get('courseCount')} | version={sync_res.get('modelVersion')}"
+        )
+    except Exception:
+        pass
 
     print("\n" + "=" * 70)
     print(f"[DONE] Hoàn tất seed khóa học! Tạo mới: {created_count} | Bỏ qua (đã có): {skipped_count}")

@@ -167,6 +167,32 @@ services:
         max-size: "20m"
         max-file: "3"
 
+  # 1.7. AI Recommendation Service Database (HTTM Hybrid Recommender & Telemetry)
+  postgres_recommendation:
+    image: postgres:16-alpine
+    container_name: postgres_recommendation
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${RECOMMENDATION_DB_NAME:-recommendation_db}
+      POSTGRES_USER: ${RECOMMENDATION_DB_USER:-rec_user}
+      POSTGRES_PASSWORD: ${RECOMMENDATION_DB_PASSWORD:-rec_secure_pass_2026}
+    volumes:
+      - pg_recommendation_data:/var/lib/postgresql/data
+      - ./scripts/init-extensions.sql:/docker-entrypoint-initdb.d/01-init-extensions.sql:ro
+    networks:
+      - lms-data-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
+
   # ============================================================================
   # 2. Redis 7 Alpine (ADR-006: Mutex Stream Lock, Token Blacklist, Cache)
   # Phân vùng mạng: lms-app-net.
@@ -332,6 +358,8 @@ volumes:
     name: pg_assessment_data
   pg_notification_data:
     name: pg_notification_data
+  pg_recommendation_data:
+    name: pg_recommendation_data
   redis_data:
     name: redis_data
   rabbitmq_data:
